@@ -1,0 +1,16 @@
+{
+  "name": "workflow_engine",
+  "version": "1.0.0",
+  "description": "DAG-based workflow execution engine with control flow, transforms, and error recovery",
+  "author": "Logos Core Team",
+  "type": "core",
+  "category": "integration",
+  "main": "workflow_engine_plugin",
+  "dependencies": [],
+  "capabilities": [
+    "workflow_execution",
+    "dag_scheduling",
+    "control_flow",
+    "data_transforms"
+  ]
+}
