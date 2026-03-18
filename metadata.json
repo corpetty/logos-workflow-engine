@@ -6,7 +6,7 @@
   "type": "core",
   "category": "integration",
   "main": "workflow_engine_plugin",
-  "dependencies": [],
+  "dependencies": ["workflow_registry"],
   "capabilities": [
     "workflow_execution",
     "dag_scheduling",

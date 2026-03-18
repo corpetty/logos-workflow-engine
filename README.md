@@ -115,16 +115,24 @@ logos-workflow-engine/
 
 ### With Nix (recommended)
 
+The engine depends on `logos-workflow-registry` at build time (the code generator produces API wrapper headers for module dependencies). The flake wires this up automatically — Nix fetches the registry from GitHub.
+
 ```bash
 nix build
 ```
 
+The registry must be pushed to GitHub before the engine can build, since the flake references `github:corpetty/logos-workflow-registry`.
+
+Output: `result/lib/workflow_engine_plugin.so`
+
 ### With CMake
+
+Requires `logos-module-builder` CMake helpers and a working `LogosModule.cmake` on your include path. Set `LOGOS_CPP_SDK_ROOT` and `LOGOS_LIBLOGOS_ROOT` to point to your SDK installations.
 
 ```bash
 mkdir build && cd build
-cmake .. -DCMAKE_PREFIX_PATH=/path/to/logos-core
-make -j$(nproc)
+cmake .. -GNinja
+ninja
 ```
 
 Output: `build/modules/workflow_engine_plugin.so`
