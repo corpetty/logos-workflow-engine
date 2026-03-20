@@ -27,6 +27,112 @@ All parameters and return values are JSON-encoded strings.
 
 ---
 
+## Workflow JSON Input Format
+
+The engine accepts a JSON object with three top-level keys: `name`, `nodes`, and `edges`.
+
+```json
+{
+  "name": "Untitled Workflow",
+  "nodes": [
+    {
+      "id": "n1", "type": "utility", "subtype": "String",
+      "nodeTypeId": "Utility/String", "label": "String",
+      "properties": {"value": "hello"},
+      "ports": {"inputs": [], "outputs": [{"id": "output", "label": "Value"}]}
+    },
+    {
+      "id": "n2", "type": "utility", "subtype": "Display",
+      "nodeTypeId": "Utility/Display", "label": "Display",
+      "properties": {},
+      "ports": {"inputs": [{"id": "value", "label": "Value"}], "outputs": []}
+    }
+  ],
+  "edges": [{"id": "e1", "sourceNode": "n1", "sourcePort": "output", "targetNode": "n2", "targetPort": "value"}]
+}
+```
+
+Each **node** has:
+- `id` — unique identifier within the workflow
+- `type` — dispatch category: `module_method`, `utility`, `control_flow`, `transform`, or `trigger`
+- `subtype` — specific node kind (e.g. `String`, `IfElse`, `ArrayMap`)
+- `nodeTypeId` — fully qualified type (e.g. `Utility/String`, `Flow/IfElse`)
+- `properties` — static configuration values (e.g. `{"value": "hello"}`)
+- `ports` — input and output port definitions with `id` and `label`
+- `module` / `method` — (module_method nodes only) which Logos module method to call
+- `portValues` — (optional) inline values set directly on input ports
+- `position` — (optional) `{x, y}` canvas coordinates, ignored by engine
+
+Each **edge** connects one node's output port to another node's input port:
+- `sourceNode` / `sourcePort` — where the data comes from
+- `targetNode` / `targetPort` — where the data flows to
+
+### Naming Conventions
+
+The engine accepts **both** naming conventions for utility subtypes:
+
+| Canvas Convention | Internal Convention |
+|---|---|
+| `String` | `string_constant` |
+| `Number` | `number_constant` |
+| `Boolean` | `boolean_constant` |
+| `Display` | `display` |
+| `Template` | `template` |
+| `JSON Parse` | `json_parse` |
+| `JSON Stringify` | `json_stringify` |
+
+Either form can be used in the `subtype` field and will produce identical behavior. This allows the engine to accept workflows directly from the canvas (which uses the left-column convention) as well as workflows authored programmatically (which may use the right-column convention).
+
+---
+
+## Execution Result Format
+
+Every call to `executeWorkflow` or `executeWorkflowWithTrigger` returns a JSON string with this structure:
+
+```json
+{
+  "success": true,
+  "executionId": "exec_1_1774014331833",
+  "steps": 2,
+  "skipped": 0,
+  "durationMs": 1,
+  "errors": [],
+  "nodeResults": {"n1": "hello", "n2": "hello"}
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `success` | `bool` | `true` if no errors occurred during execution |
+| `executionId` | `string` | Unique identifier for this execution run |
+| `steps` | `int` | Number of nodes that were actually executed |
+| `skipped` | `int` | Number of nodes skipped (inactive branch, unmet activation) |
+| `durationMs` | `int` | Wall-clock execution time in milliseconds |
+| `errors` | `array` | List of `{nodeId, nodeTypeId, error}` objects for each failed node |
+| `nodeResults` | `object` | Map of `nodeId` to its output value (serialized as string) |
+
+---
+
+## Execution State Transitions
+
+Each node progresses through these states during a workflow run:
+
+```
+idle → running → success
+                → error
+                → skipped
+```
+
+- **idle** — initial state after parsing, before the node is reached in topological order
+- **running** — the node is currently being dispatched
+- **success** — the node executed without error and its outputs are active
+- **error** — the node threw an exception; the error is recorded and downstream nodes may be skipped unless caught by a TryCatch node
+- **skipped** — the node was not executed because one or more upstream outputs were not activated (e.g. the false branch of an IfElse)
+
+Root nodes (no incoming edges) are always considered active. Non-root nodes require all incoming connections to originate from active outputs.
+
+---
+
 ## Execution Model
 
 ```
