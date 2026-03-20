@@ -46,7 +46,10 @@ QJsonObject DAGExecutor::run()
         bool isErrorCatcher = node.isErrorCatch;
         bool upstreamError = hasUpstreamError(nodeId);
 
+        qDebug() << "[dag_executor] Node" << nodeId << "type:" << node.type
+                 << "subtype:" << node.subtype << "active:" << active;
         if (!active && !(isErrorCatcher && upstreamError)) {
+            qDebug() << "[dag_executor] SKIPPING node" << nodeId;
             m_skipCount++;
             node.executionStatus = "skipped";
             continue;
@@ -97,10 +100,16 @@ QJsonObject DAGExecutor::run()
     result["skipped"] = m_skipCount;
     result["errors"] = errors;
 
-    // Collect node results
+    // Collect node results — always serialize as string for IPC reliability
     QJsonObject nodeResults;
     for (auto it = m_nodeResults.begin(); it != m_nodeResults.end(); ++it) {
-        nodeResults[it.key()] = QJsonValue::fromVariant(it.value());
+        QVariant v = it.value();
+        if (!v.isValid() || v.isNull()) {
+            nodeResults[it.key()] = QJsonValue::Null;
+        } else {
+            // Force to string representation to avoid QVariant→QJsonValue conversion issues
+            nodeResults[it.key()] = v.toString();
+        }
     }
     result["nodeResults"] = nodeResults;
 
@@ -156,30 +165,43 @@ void DAGExecutor::executeUtilityNode(const QString& nodeId)
     auto& node = m_graph.nodeRef(nodeId);
     QVariant result;
 
-    if (node.subtype == "string_constant" || node.subtype == "number_constant" ||
-        node.subtype == "boolean_constant") {
-        result = node.properties["value"].toVariant();
-    } else if (node.subtype == "json_parse") {
+    if (node.subtype == "string_constant" || node.subtype == "String" ||
+        node.subtype == "number_constant" || node.subtype == "Number" ||
+        node.subtype == "boolean_constant" || node.subtype == "Boolean") {
+        QJsonValue jsonVal = node.properties["value"];
+        if (jsonVal.isString())
+            result = jsonVal.toString();
+        else if (jsonVal.isDouble())
+            result = jsonVal.toDouble();
+        else if (jsonVal.isBool())
+            result = jsonVal.toBool();
+        else
+            result = jsonVal.toVariant();
+    } else if (node.subtype == "json_parse" || node.subtype == "JSON Parse") {
         QString input = m_graph.getInputValue(nodeId, "input").toString();
         QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8());
         result = doc.toVariant();
-    } else if (node.subtype == "json_stringify") {
+    } else if (node.subtype == "json_stringify" || node.subtype == "JSON Stringify") {
         QVariant input = m_graph.getInputValue(nodeId, "input");
         QJsonDocument doc = QJsonDocument::fromVariant(input);
         result = QString::fromUtf8(doc.toJson(QJsonDocument::Compact));
-    } else if (node.subtype == "display") {
+    } else if (node.subtype == "display" || node.subtype == "Display") {
         result = m_graph.getInputValue(nodeId, "value");
-        // Display nodes just pass through — visualization handled by canvas
-    } else if (node.subtype == "template") {
+    } else if (node.subtype == "template" || node.subtype == "Template") {
         QString tmpl = node.properties["template"].toString();
         QVariant data = m_graph.getInputValue(nodeId, "data");
         QVariantMap dataMap = data.toMap();
-        // Simple {key} interpolation
         for (auto it = dataMap.begin(); it != dataMap.end(); ++it) {
             tmpl.replace("{" + it.key() + "}", it.value().toString());
         }
         result = tmpl;
+    } else {
+        qWarning() << "[dag_executor] Unknown utility subtype:" << node.subtype;
     }
+
+    qDebug() << "[dag_executor] Utility node" << nodeId << "subtype:" << node.subtype
+             << "result valid:" << result.isValid() << "result:" << result
+             << "outputPorts:" << node.outputPorts.size();
 
     for (const auto& port : node.outputPorts) {
         m_graph.setOutputValue(nodeId, port.id, result);
