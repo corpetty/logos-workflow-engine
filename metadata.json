@@ -6,11 +6,25 @@
   "type": "core",
   "category": "integration",
   "main": "workflow_engine_plugin",
-  "dependencies": ["workflow_registry"],
+  "dependencies": [
+    "workflow_registry"
+  ],
   "capabilities": [
     "workflow_execution",
     "dag_scheduling",
     "control_flow",
     "data_transforms"
-  ]
+  ],
+  "nix": {
+    "packages": {
+      "build": [],
+      "runtime": []
+    },
+    "external_libraries": [],
+    "cmake": {
+      "find_packages": [],
+      "extra_sources": [],
+      "proto_files": []
+    }
+  }
 }
