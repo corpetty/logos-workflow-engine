@@ -1,9 +1,11 @@
 {
   "name": "workflow_engine",
+  "display_name": "Workflow Engine",
   "version": "1.0.0",
   "description": "DAG-based workflow execution engine with control flow, transforms, and error recovery",
   "author": "Logos Core Team",
   "type": "core",
+  "interface": "universal",
   "category": "integration",
   "main": "workflow_engine_plugin",
   "dependencies": [
@@ -22,9 +24,10 @@
     },
     "external_libraries": [],
     "cmake": {
-      "find_packages": [],
+      "find_packages": ["Qt6Qml"],
       "extra_sources": [],
-      "proto_files": []
+      "extra_include_dirs": [],
+      "extra_link_libraries": []
     }
   }
 }

@@ -31,12 +31,16 @@ public:
      * @brief Callback for executing a module method
      * @param module Module name
      * @param method Method name
-     * @param params Method parameters as key-value map
+     * @param args Arguments in the target method's DECLARED order
      * @return Method result
+     *
+     * Ordered, not keyed: the wire is positional, and a QVariantMap sorts by
+     * key — which silently passed arguments alphabetically rather than in the
+     * order the method declares them.
      */
     using ExecuteCallback = std::function<QVariant(const QString& module,
                                                    const QString& method,
-                                                   const QVariantMap& params)>;
+                                                   const QVariantList& args)>;
 
     DAGExecutor(WorkflowGraph& graph, ExecuteCallback executeCallback);
     ~DAGExecutor();
@@ -73,6 +77,7 @@ private:
      * @brief Resolve all input values for a node from connected outputs
      * @return Map of portId -> value
      */
+    QVariantList resolveOrderedInputs(const QString& nodeId);
     QVariantMap resolveInputs(const QString& nodeId);
 
     WorkflowGraph& m_graph;

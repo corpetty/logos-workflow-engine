@@ -12,12 +12,17 @@ endif()
 # QJSEngine lives in Qt6::Qml — find it before logos_module()
 find_package(Qt6 COMPONENTS Qml QUIET)
 
+# Universal module: the impl class IS the API. The *Plugin / *Interface glue
+# is generated from src/workflow_engine_impl.h into generated_code/ by the
+# Nix preConfigure and compiled in automatically.
 logos_module(
     NAME workflow_engine
     SOURCES
-        src/workflow_engine_interface.h
-        src/workflow_engine_plugin.h
-        src/workflow_engine_plugin.cpp
+        src/workflow_engine_impl.h
+        src/workflow_engine_impl.cpp
+        src/module_invoker.h
+        src/module_invoker_lp.h
+        src/module_invoker_lp.cpp
         src/dag_executor.h
         src/dag_executor.cpp
         src/workflow_graph.h
@@ -28,6 +33,8 @@ logos_module(
         src/handlers/control_flow_handler.cpp
         src/handlers/transform_handler.h
         src/handlers/transform_handler.cpp
+    INCLUDE_DIRS
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
     LINK_LIBRARIES
         Qt6::Qml
 )

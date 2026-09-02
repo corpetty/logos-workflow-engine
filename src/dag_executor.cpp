@@ -144,11 +144,11 @@ bool DAGExecutor::hasUpstreamError(const QString& nodeId) const
 void DAGExecutor::executeModuleNode(const QString& nodeId)
 {
     auto& node = m_graph.nodeRef(nodeId);
-    QVariantMap inputs = resolveInputs(nodeId);
+    QVariantList args = resolveOrderedInputs(nodeId);
 
     qDebug() << "[dag_executor] Executing module node:" << node.module << "." << node.method;
 
-    QVariant result = m_executeCallback(node.module, node.method, inputs);
+    QVariant result = m_executeCallback(node.module, node.method, args);
 
     // Store result on all output ports
     for (const auto& port : node.outputPorts) {
@@ -232,6 +232,21 @@ void DAGExecutor::activateAllOutputs(const QString& nodeId)
 void DAGExecutor::activateOutput(const QString& nodeId, const QString& portId)
 {
     m_activeOutputs.insert(nodeId + ":" + portId);
+}
+
+QVariantList DAGExecutor::resolveOrderedInputs(const QString& nodeId)
+{
+    QVariantList args;
+    const auto& node = m_graph.node(nodeId);
+
+    // inputPorts is in the order the registry published the method's
+    // parameters, which is the order the wire expects them. An unconnected
+    // port still contributes a slot so later arguments keep their positions.
+    for (const auto& port : node.inputPorts) {
+        args.append(m_graph.getInputValue(nodeId, port.id));
+    }
+
+    return args;
 }
 
 QVariantMap DAGExecutor::resolveInputs(const QString& nodeId)
