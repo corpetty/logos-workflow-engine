@@ -11389,16 +11389,15 @@
         ]
       },
       "locked": {
-        "lastModified": 1788359138,
-        "narHash": "sha256-UgwFGw+xgfHGLNn4Uq7nyNi6b+ve0wd89VdTagrAOFw=",
+        "lastModified": 1788444471,
+        "narHash": "sha256-yD8q9nWFPAWzZkri7O0a7eSoEPGpSLW2wqmO7IiQdbw=",
         "owner": "corpetty",
         "repo": "logos-workflow-registry",
-        "rev": "a1742d63c6775e7854cab745deb2eba90eb30d91",
+        "rev": "43e66d3ebb58178109736a739a2ebe6d43b50875",
         "type": "github"
       },
       "original": {
         "owner": "corpetty",
-        "ref": "modernize-phase0",
         "repo": "logos-workflow-registry",
         "type": "github"
       }
