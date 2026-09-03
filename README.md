@@ -1,6 +1,6 @@
 # logos-workflow-engine
 
-A native [Logos](https://logos.co) module that executes workflow graphs headlessly — no UI required. It takes a serialized workflow, performs topological sorting, and dispatches each node's operation through LogosAPI in dependency order.
+A native [Logos](https://logos.co) module that executes workflow graphs headlessly — no UI required. It takes a serialized workflow, performs topological sorting, and dispatches each node's operation to the target module in dependency order.
 
 This is **Module 2** of the [Logos Legos](https://github.com/corpetty/logos-legos) v2 native architecture — the execution layer that both the canvas and scheduler rely on.
 
@@ -8,9 +8,15 @@ This is **Module 2** of the [Logos Legos](https://github.com/corpetty/logos-lego
 
 ## What It Does
 
-The engine accepts a workflow graph as JSON, parses it into an internal DAG model, and executes it node-by-node using Kahn's algorithm for topological ordering. Module method nodes are dispatched through LogosAPI; built-in nodes (control flow, transforms, utilities, triggers) are handled internally. Results flow between nodes via active output tracking, and errors are caught and routed to `TryCatch` nodes when present.
+The engine accepts a workflow graph as JSON, parses it into an internal DAG model, and executes it node-by-node using Kahn's algorithm for topological ordering. Module method nodes are dispatched to their target module; built-in nodes (control flow, transforms, utilities, triggers) are handled internally. Results flow between nodes via active output tracking, and errors are caught and routed to `TryCatch` nodes when present.
 
 Because it runs headlessly, the engine can be called from the scheduler (for automated runs), from the canvas (for interactive runs), or directly via `logoscore` from the CLI.
+
+### Module dispatch
+
+A workflow names its module-method targets at runtime — the engine has no way to declare them as build-time dependencies, so it cannot use the generated `modules().<dep>` accessors the way the scheduler does when it calls this engine. Dispatch instead goes through [`logos::LpClient`](https://github.com/logos-co/logos-cpp-sdk), the Qt-free lp C ABI client that takes a target module name as a plain string and carries the capability/token flow itself. One client is cached per target module for the life of the engine, so a workflow that calls the same module from several nodes reuses one connection.
+
+A node's declared input ports are resolved and handed to the target method in **declared parameter order** — the order the registry published the method's parameters in, which is also the order the wire expects them. An unconnected port still contributes a slot so later arguments keep their positions.
 
 ---
 
@@ -24,6 +30,18 @@ Because it runs headlessly, the engine can be called from the scheduler (for aut
 | `getExecutionStatus(executionId)` | `QString` (JSON) | Query status of a running or completed execution |
 
 All parameters and return values are JSON-encoded strings.
+
+### Events
+
+The engine declares three typed events (`logos_events:` in the impl header, from which the `.lidl` contract and the Qt glue are generated), fired at the points the canvas lights up its nodes:
+
+| Event | Fired |
+|---|---|
+| `engineExecutionStarted(executionId)` | A run began |
+| `engineNodeExecuting(executionId, moduleName, methodName)` | A node is about to be dispatched |
+| `engineExecutionCompleted(executionId, success)` | A run finished |
+
+A dependent gets typed subscriptions for these through the generated `modules().workflow_engine.onEngineNodeExecuting(...)`, rather than the old untyped `eventResponse` signal.
 
 ---
 
@@ -183,7 +201,7 @@ The `TransformHandler` implements stateless data operations:
 ## Architecture
 
 ```
-logos-workflow-registry   (provides node type definitions)
+logos-workflow-registry   (declared dependency; not yet called at runtime)
         │
         ▼
 logos-workflow-engine     ← you are here
@@ -200,20 +218,24 @@ logos-workflow-engine     ← you are here
 ```
 logos-workflow-engine/
 ├── src/
-│   ├── workflow_engine_interface.h     # Public interface (Q_INVOKABLE declarations)
-│   ├── workflow_engine_plugin.h/.cpp   # Plugin implementation
+│   ├── workflow_engine_impl.h          # The public API — this IS the module
+│   ├── workflow_engine_impl.cpp
+│   ├── module_invoker.h                # Qt-free seam: "call a method on a module chosen at runtime"
+│   ├── module_invoker_lp.h             # LpClient-backed implementation of the seam
+│   ├── module_invoker_lp.cpp
 │   ├── workflow_graph.h/.cpp           # Parses workflow JSON into internal DAG model
 │   ├── dag_executor.h/.cpp             # Topological sort + node dispatch loop
 │   ├── expression_evaluator.h/.cpp     # QJSEngine wrapper for JS expressions
 │   └── handlers/
 │       ├── control_flow_handler.h/.cpp # IfElse, Switch, ForEach, Merge, TryCatch, Retry, Fallback
 │       └── transform_handler.h/.cpp    # ArrayMap, Filter, ObjectPick, Merge, CodeExpression, HttpRequest
-├── generated_code/                     # Auto-generated LogosAPI/SDK scaffolding
+├── generated_code/                     # Generated glue + derived .lidl contract (build output)
 ├── CMakeLists.txt
 ├── flake.nix
-├── module.yaml                         # Logos module descriptor (depends on: workflow_registry)
-└── metadata.json
+└── metadata.json                       # Module descriptor: name, type, interface, dependencies
 ```
+
+`generated_code/` no longer ships committed scaffolding — `interface: "universal"` means the `*Plugin`/`*Interface` glue and the `.lidl` contract are generated at build time from `workflow_engine_impl.h`.
 
 ---
 
@@ -221,19 +243,19 @@ logos-workflow-engine/
 
 ### With Nix (recommended)
 
-The engine depends on `logos-workflow-registry` at build time (the code generator produces API wrapper headers for module dependencies). The flake wires this up automatically — Nix fetches the registry from GitHub.
+The engine depends on `logos-workflow-registry` at build time — not to call it, but because the builder derives a typed `modules().workflow_registry` accessor from its published `.lidl` contract. The flake wires this up automatically — Nix fetches the registry from GitHub.
 
 ```bash
 nix build
 ```
 
-The registry must be pushed to GitHub before the engine can build, since the flake references `github:corpetty/logos-workflow-registry`.
+The registry must be pushed to GitHub before the engine can build, since the flake references it as a flake input.
 
-Output: `result/lib/workflow_engine_plugin.so`
+Output: `result/lib/workflow_engine_plugin.so`, plus a derived `result/lib/workflow_engine.lidl` (installed to `share/logos/`) that dependents (the scheduler) consume for their typed accessor.
 
 ### With CMake
 
-Requires `logos-module-builder` CMake helpers and a working `LogosModule.cmake` on your include path. Set `LOGOS_CPP_SDK_ROOT` and `LOGOS_LIBLOGOS_ROOT` to point to your SDK installations.
+Requires `logos-module-builder`'s CMake helpers (`LogosModule.cmake`) and the generator tools (`logos-cpp-generator`, `logos-qt-generator`) on your `PATH`, plus `LOGOS_MODULE_BUILDER_ROOT` set. The Nix build drives codegen through `logos-module-builder`'s `preConfigure`; a bare CMake build needs the equivalent generator invocation run first.
 
 ```bash
 mkdir build && cd build
